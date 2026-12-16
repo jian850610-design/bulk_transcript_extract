@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>재생목록 대본 추출기</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, Pretendard, "Noto Sans KR", system-ui, sans-serif;
+      background: #0b1020;
+      color: #eef2ff;
+      font-synthesis: none;
+      --muted: #9aa8c3;
+      --line: #29334b;
+      --panel: #131b2e;
+      --accent: #9d8cff;
+      --green: #6ee7b7;
+      --red: #fda4af;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse at 75% -10%, rgba(116, 92, 255, .18), transparent 38rem),
+        #0b1020;
+    }
+
+    .shell { width: min(920px, calc(100% - 32px)); margin: 0 auto; padding: 54px 0 64px; }
+    .eyebrow { color: #b7aaff; font-size: 12px; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { margin: 12px 0 10px; font-size: clamp(30px, 5vw, 46px); letter-spacing: -.045em; line-height: 1.15; }
+    .intro { max-width: 620px; margin: 0; color: var(--muted); line-height: 1.75; }
+    .panel { margin-top: 30px; padding: 24px; border: 1px solid var(--line); border-radius: 18px; background: rgba(19, 27, 46, .92); box-shadow: 0 24px 70px rgba(0, 0, 0, .2); }
+    .field-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, .7fr); gap: 18px; }
+    label { display: block; margin-bottom: 8px; color: #dce4f6; font-size: 13px; font-weight: 700; }
+    input, select, textarea {
+      width: 100%;
+      border: 1px solid #35415c;
+      border-radius: 10px;
+      outline: none;
+      background: #0d1425;
+      color: #eef2ff;
+      font: inherit;
+    }
+    input, select { height: 46px; padding: 0 13px; }
+    textarea { min-height: 320px; padding: 15px; resize: vertical; line-height: 1.65; }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(157, 140, 255, .15); }
+    .hint { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; }
+    button {
+      min-height: 42px;
+      padding: 0 16px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 750;
+      cursor: pointer;
+    }
+    button:disabled { cursor: not-allowed; opacity: .48; }
+    .primary { background: #9d8cff; color: #171329; }
+    .secondary { border-color: #3a4661; background: #1b253b; color: #eef2ff; }
+    .status { min-height: 24px; margin: 16px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .status.error { color: var(--red); }
+    .status.success { color: var(--green); }
+    .progress-track { height: 5px; overflow: hidden; margin-top: 10px; border-radius: 99px; background: #263149; }
+    .progress-bar { width: 0; height: 100%; background: linear-gradient(90deg, #927cff, #65d8d0); transition: width .2s ease; }
+    .output-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+    h2 { margin: 0; font-size: 17px; }
+    .count { color: var(--muted); font-size: 12px; }
+    .skipped { margin: 14px 0; color: #fbbf24; font-size: 13px; }
+    .skipped summary { cursor: pointer; font-weight: 700; }
+    .skipped ul { margin: 10px 0 0; padding-left: 22px; color: #d7deee; line-height: 1.65; }
+    .notice { margin-top: 18px; padding: 12px 14px; border: 1px solid #34405b; border-radius: 10px; color: #b4c0d8; background: rgba(11, 16, 32, .55); font-size: 12px; line-height: 1.65; }
+    .notice strong { color: #e2e8f7; }
+    .hidden { display: none; }
+    @media (max-width: 660px) {
+      .shell { padding-top: 34px; }
+      .panel { padding: 18px; }
+      .field-grid { grid-template-columns: 1fr; gap: 14px; }
+      textarea { min-height: 250px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="eyebrow">Playlist · Transcript</div>
+    <h1>재생목록의 대본을<br>한 번에 모으세요</h1>
+    <p class="intro">유튜브 재생목록을 입력하면 각 영상의 자막을 찾아 하나의 텍스트로 정리합니다. 추출 결과는 이 브라우저에서 확인하고 TXT 파일로 저장할 수 있어요.</p>
+
+    <section class="panel" aria-label="추출 설정">
+      <div class="field-grid">
+        <div>
+          <label for="playlist">유튜브 재생목록 URL 또는 ID</label>
+          <input id="playlist" type="text" placeholder="https://www.youtube.com/playlist?list=..." autocomplete="url">
+          <p class="hint">일부 공개 또는 비공개 재생목록은 인스턴스에서 가져오지 못할 수 있습니다.</p>
+        </div>
+        <div>
+          <label for="language">자막 언어</label>
+          <select id="language">
+            <option value="auto">자동 (한국어 우선)</option>
+            <option value="ko">한국어</option>
+            <option value="en">영어</option>
+          </select>
+          <p class="hint">자동은 한국어, 영어, 그 외 사용 가능한 자막 순으로 선택합니다.</p>
+        </div>
+      </div>
+      <div style="margin-top: 18px">
+        <label for="instance">Invidious 인스턴스</label>
+        <input id="instance" type="url" value="https://yt.chocolatemoo53.com" spellcheck="false">
+        <p class="hint">서버가 요청을 거부하면 확인된 대체 Invidious 서버로 자동 전환합니다. 다른 서버 주소를 직접 입력할 수도 있습니다.</p>
+      </div>
+      <div class="actions">
+        <button id="start" class="primary" type="button">대본 추출 시작</button>
+        <button id="cancel" class="secondary hidden" type="button">취소</button>
+      </div>
+      <p id="status" class="status" role="status" aria-live="polite">재생목록 URL을 입력해 주세요.</p>
+      <div class="progress-track" aria-hidden="true"><div id="progress" class="progress-bar"></div></div>
+      <div class="notice"><strong>연결 안내</strong> · 재생목록 ID와 영상 ID는 입력한 Invidious 서버로 전송되어 영상 목록과 자막을 가져옵니다. 이 페이지는 API 키를 요구하거나 결과를 별도로 저장하지 않습니다. 요청 제한은 자동 재시도하며, 추출하지 못한 영상은 결과에서 사유를 확인할 수 있습니다.</div>
+    </section>
+
+    <section id="outputPanel" class="panel hidden" aria-label="추출 결과">
+      <div class="output-head">
+        <h2>추출 결과</h2>
+        <span id="count" class="count"></span>
+      </div>
+      <textarea id="output" readonly placeholder="추출된 대본이 여기에 표시됩니다."></textarea>
+      <details id="skippedDetails" class="skipped hidden">
+        <summary id="skippedSummary"></summary>
+        <ul id="skippedList"></ul>
+      </details>
+      <div class="actions">
+        <button id="download" class="primary" type="button" disabled>TXT 다운로드</button>
+        <button id="copy" class="secondary" type="button" disabled>텍스트 복사</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const playlistInput = document.querySelector("#playlist");
+    const instanceInput = document.querySelector("#instance");
+    const languageInput = document.querySelector("#language");
+    const startButton = document.querySelector("#start");
+    const cancelButton = document.querySelector("#cancel");
+    const statusText = document.querySelector("#status");
+    const progressBar = document.querySelector("#progress");
+    const outputPanel = document.querySelector("#outputPanel");
+    const output = document.querySelector("#output");
+    const countText = document.querySelector("#count");
+    const skippedDetails = document.querySelector("#skippedDetails");
+    const skippedSummary = document.querySelector("#skippedSummary");
+    const skippedList = document.querySelector("#skippedList");
+    const downloadButton = document.querySelector("#download");
+    const copyButton = document.querySelector("#copy");
+    const fallbackInstances = ["https://yt.chocolatemoo53.com"];
+    const requestIntervalMs = 800;
+
+    let activeController = null;
+    let collected = [];
+    let skippedItems = [];
+    let lastApiRequestAt = 0;
+
+    function setStatus(message, kind = "") {
+      statusText.textContent = message;
+      statusText.className = `status ${kind}`.trim();
+    }
+
+    function playlistIdFromInput(value) {
+      const trimmed = value.trim();
+      if (!trimmed) throw new Error("재생목록 URL 또는 ID를 입력해 주세요.");
+      if (/^[A-Za-z0-9_-]{10,}$/.test(trimmed)) return trimmed;
+
+      let url;
+      try {
+        url = new URL(trimmed);
+      } catch {
+        throw new Error("올바른 유튜브 재생목록 URL 또는 ID를 입력해 주세요.");
+      }
+
+      const id = url.searchParams.get("list");
+      if (!id || !/^[A-Za-z0-9_-]{10,}$/.test(id)) {
+        throw new Error("URL에서 재생목록 ID(list)를 찾을 수 없습니다.");
+      }
+      return id;
+    }
+
+    function instanceBase(value) {
+      let url;
+      try {
+        url = new URL(value.trim());
+      } catch {
+        throw new Error("Invidious 인스턴스 주소를 확인해 주세요.");
+      }
+      if (url.protocol !== "https:" && url.protocol !== "http:") {
+        throw new Error("인스턴스 주소는 http 또는 https여야 합니다.");
+      }
+      return url.origin + url.pathname.replace(/\/+$/, "");
+    }
+
+    function wait(ms, signal) {
+      return new Promise((resolve, reject) => {
+        if (signal.aborted) {
+          reject(new DOMException("요청이 취소되었습니다.", "AbortError"));
+          return;
+        }
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(new DOMException("요청이 취소되었습니다.", "AbortError"));
+        };
+        const timer = setTimeout(() => {
+          signal.removeEventListener("abort", onAbort);
+          resolve();
+        }, ms);
+        signal.addEventListener("abort", onAbort, { once: true });
+      });
+    }
+
+    async function fetchWithRetry(url, options, signal) {
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        const waitForSlot = Math.max(0, lastApiRequestAt + requestIntervalMs - Date.now());
+        if (waitForSlot) await wait(waitForSlot, signal);
+        lastApiRequestAt = Date.now();
+
+        let response;
+        try {
+          response = await fetch(url, { ...options, signal });
+        } catch (error) {
+          if (signal.aborted || attempt === 3) throw error;
+          await wait(1000 * (2 ** attempt), signal);
+          continue;
+        }
+
+        if (response.ok) return response;
+        const retryableStatus = response.status === 429 || [502, 503, 504].includes(response.status);
+        if (retryableStatus && attempt < 3) {
+          const retryAfter = Number(response.headers.get("Retry-After"));
+          const delay = retryAfter > 0 ? Math.min(retryAfter * 1000, 20000) : 1000 * (2 ** attempt);
+          await wait(delay, signal);
+          continue;
+        }
+
+        let detail = "";
+        try {
+          const body = await response.clone().json();
+          detail = body.error || body.message || "";
+        } catch {
+          detail = "";
+        }
+        const error = new Error(`서버 응답 오류 (${response.status})${detail ? `: ${detail}` : ""}`);
+        error.status = response.status;
+        throw error;
+      }
+      throw new Error("요청을 완료하지 못했습니다.");
+    }
+
+    async function getJson(url, signal) {
+      const response = await fetchWithRetry(url, { headers: { Accept: "application/json" } }, signal);
+      return response.json();
+    }
+
+    async function getPlaylistVideos(base, playlistId, signal) {
+      const candidates = [...new Set([base, ...fallbackInstances])];
+      let lastError;
+      for (const candidate of candidates) {
+        const videos = [];
+        try {
+          for (let page = 1; page <= 100; page += 1) {
+            const url = new URL(`${candidate}/api/v1/playlists/${encodeURIComponent(playlistId)}`);
+            url.searchParams.set("page", String(page));
+            const data = await getJson(url, signal);
+            if (!Array.isArray(data.videos)) {
+              throw new Error("재생목록 응답 형식이 예상과 다릅니다.");
+            }
+            videos.push(...data.videos.filter(video => video && video.videoId));
+            if (data.videos.length < 100) return { base: candidate, videos };
+          }
+          throw new Error("재생목록이 너무 큽니다. 최대 10,000개 영상까지 처리할 수 있습니다.");
+        } catch (error) {
+          if (signal.aborted) throw error;
+          if (error.status !== 403 && error.status !== 404 && error.status !== 429 && !(error.status >= 500) && !(error instanceof TypeError)) {
+            throw error;
+          }
+          lastError = error;
+        }
+      }
+      throw lastError || new Error("사용 가능한 Invidious 서버에 연결하지 못했습니다.");
+    }
+
+    function chooseCaption(captions, preferredLanguage) {
+      if (!Array.isArray(captions) || captions.length === 0) return null;
+      const langOf = caption => caption.languageCode || caption.language_code || "";
+      const labelOf = caption => caption.label || "";
+      if (preferredLanguage !== "auto") {
+        return captions.find(caption => langOf(caption).toLowerCase().startsWith(preferredLanguage))
+          || captions.find(caption => labelOf(caption).toLowerCase().includes(preferredLanguage === "ko" ? "korean" : "english"))
+          || null;
+      }
+      return captions.find(caption => langOf(caption).toLowerCase().startsWith("ko"))
+        || captions.find(caption => labelOf(caption).toLowerCase().includes("korean"))
+        || captions.find(caption => langOf(caption).toLowerCase().startsWith("en"))
+        || captions.find(caption => labelOf(caption).toLowerCase().includes("english"))
+        || captions[0];
+    }
+
+    function decodeCaptionText(value) {
+      const holder = document.createElement("textarea");
+      holder.innerHTML = value;
+      return holder.value;
+    }
+
+    function webVttToText(vtt) {
+      const lines = vtt.replace(/^\uFEFF/, "").replace(/\r/g, "").split("\n");
+      const textLines = [];
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line || /^(?:WEBVTT\b|NOTE\b|STYLE\b|Kind:|Language:)/i.test(line)) continue;
+        if (/^(?:\d{2}:)?\d{2}:\d{2}\.\d{3}\s+-->\s+/.test(line)) continue;
+        if (/^\d+$/.test(line)) continue;
+        const plain = decodeCaptionText(line.replace(/<[^>]*>/g, "")).trim();
+        if (plain && textLines[textLines.length - 1] !== plain) textLines.push(plain);
+      }
+      return textLines.join(" ");
+    }
+
+    function renderOutput() {
+      output.value = collected.map(item => `## ${item.title}\n${item.text}`).join("\n\n");
+      const successCount = collected.length;
+      countText.textContent = `${successCount}개 추출${skippedItems.length ? ` · ${skippedItems.length}개 건너뜀` : ""}`;
+      skippedDetails.classList.toggle("hidden", skippedItems.length === 0);
+      skippedSummary.textContent = `건너뛴 영상 ${skippedItems.length}개 · 사유 보기`;
+      skippedList.replaceChildren();
+      for (const skipped of skippedItems) {
+        const item = document.createElement("li");
+        item.textContent = `${skipped.title}: ${skipped.reason}`;
+        skippedList.append(item);
+      }
+      downloadButton.disabled = successCount === 0;
+      copyButton.disabled = successCount === 0;
+    }
+
+    async function extract() {
+      let playlistId;
+      let base;
+      try {
+        playlistId = playlistIdFromInput(playlistInput.value);
+        base = instanceBase(instanceInput.value);
+      } catch (error) {
+        setStatus(error.message, "error");
+        return;
+      }
+
+      activeController = new AbortController();
+      const { signal } = activeController;
+      collected = [];
+      skippedItems = [];
+      lastApiRequestAt = 0;
+      output.value = "";
+      outputPanel.classList.remove("hidden");
+      downloadButton.disabled = true;
+      copyButton.disabled = true;
+      progressBar.style.width = "0%";
+      startButton.disabled = true;
+      cancelButton.classList.remove("hidden");
+
+      try {
+        setStatus("재생목록의 영상을 불러오는 중…");
+        const preferredBase = base;
+        const playlist = await getPlaylistVideos(base, playlistId, signal);
+        base = playlist.base;
+        const videos = playlist.videos;
+        if (base !== preferredBase) {
+          instanceInput.value = base;
+          setStatus(`기존 서버가 요청을 거부해 대체 서버로 전환했습니다: ${base}`);
+        }
+        if (videos.length === 0) throw new Error("재생목록에서 영상을 찾지 못했습니다.");
+
+        for (let index = 0; index < videos.length; index += 1) {
+          if (signal.aborted) break;
+          const video = videos[index];
+          setStatus(`${index + 1}/${videos.length} · ${video.title || video.videoId} 자막 확인 중…`);
+          try {
+            const details = await getJson(`${base}/api/v1/videos/${encodeURIComponent(video.videoId)}`, signal);
+            const caption = chooseCaption(details.captions, languageInput.value);
+            if (!caption) {
+              const hasCaptions = Array.isArray(details.captions) && details.captions.length > 0;
+              skippedItems.push({
+                title: video.title || video.videoId,
+                reason: hasCaptions ? "선택한 언어의 자막이 없습니다." : "사용 가능한 자막 트랙이 없습니다."
+              });
+            } else {
+              const captionUrl = new URL(`${base}/api/v1/captions/${encodeURIComponent(video.videoId)}`);
+              captionUrl.searchParams.set("label", caption.label);
+              const response = await fetchWithRetry(captionUrl, {}, signal);
+              const transcript = webVttToText(await response.text());
+              if (!transcript) {
+                skippedItems.push({
+                  title: video.title || video.videoId,
+                  reason: "자막 응답에 추출할 내용이 없습니다."
+                });
+              } else {
+                collected.push({ title: video.title || video.videoId, text: transcript });
+              }
+            }
+          } catch (error) {
+            if (signal.aborted) break;
+            skippedItems.push({ title: video.title || video.videoId, reason: error.message });
+          }
+          renderOutput();
+          progressBar.style.width = `${Math.round(((index + 1) / videos.length) * 100)}%`;
+        }
+
+        if (signal.aborted) {
+          setStatus(`취소됨 · ${collected.length}개 영상의 대본을 보관했습니다.`, "error");
+        } else if (collected.length === 0) {
+          setStatus(`대본을 추출하지 못했습니다 · ${skippedItems.length}개 영상의 사유를 결과에서 확인하세요.`, "error");
+        } else {
+          setStatus(`완료 · ${collected.length}개 대본 추출${skippedItems.length ? `, ${skippedItems.length}개 건너뜀 (결과에서 사유 확인)` : ""}`, "success");
+        }
+      } catch (error) {
+        if (signal.aborted) {
+          setStatus(`취소됨 · ${collected.length}개 영상의 대본을 보관했습니다.`, "error");
+        } else {
+          setStatus(`${error.message} 네트워크/CORS 문제라면 Invidious 인스턴스를 바꿔 보세요.`, "error");
+        }
+      } finally {
+        activeController = null;
+        startButton.disabled = false;
+        cancelButton.classList.add("hidden");
+        renderOutput();
+      }
+    }
+
+    startButton.addEventListener("click", extract);
+    playlistInput.addEventListener("keydown", event => {
+      if (event.key === "Enter" && !startButton.disabled) extract();
+    });
+    cancelButton.addEventListener("click", () => activeController?.abort());
+    downloadButton.addEventListener("click", () => {
+      if (!output.value) return;
+      const blob = new Blob([output.value], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "playlist_transcripts.txt";
+      link.click();
+      URL.revokeObjectURL(url);
+    });
+    copyButton.addEventListener("click", async () => {
+      if (!output.value) return;
+      try {
+        await navigator.clipboard.writeText(output.value);
+        setStatus("대본을 클립보드에 복사했습니다.", "success");
+      } catch {
+        output.focus();
+        output.select();
+        setStatus("자동 복사에 실패했습니다. 선택된 텍스트를 직접 복사해 주세요.", "error");
+      }
+    });
+  </script>
+</body>
+</html>
