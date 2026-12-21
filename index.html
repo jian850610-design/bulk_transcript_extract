@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111827">
-  <title>재생목록 대본 추출기</title>
+  <title>재생목록·채널 대본 추출기</title>
   <style>
     :root {
       color-scheme: dark;
@@ -89,16 +89,16 @@
 </head>
 <body>
   <main class="shell">
-    <div class="eyebrow">Playlist · Transcript</div>
-    <h1>재생목록의 대본을<br>한 번에 모으세요</h1>
-    <p class="intro">유튜브 재생목록을 입력하면 각 영상의 자막을 찾아 하나의 텍스트로 정리합니다. 추출 결과는 이 브라우저에서 확인하고 TXT 파일로 저장할 수 있어요.</p>
+    <div class="eyebrow">Playlist · Channel · Transcript</div>
+    <h1>재생목록과 채널의 대본을<br>한 번에 모으세요</h1>
+    <p class="intro">유튜브 재생목록 또는 채널을 입력하면 각 영상의 자막을 찾아 하나의 텍스트로 정리합니다. 추출 결과는 이 브라우저에서 확인하고 TXT 파일로 저장할 수 있어요.</p>
 
     <section class="panel" aria-label="추출 설정">
       <div class="field-grid">
         <div>
-          <label for="playlist">유튜브 재생목록 URL 또는 ID</label>
-          <input id="playlist" type="text" placeholder="https://www.youtube.com/playlist?list=..." autocomplete="url">
-          <p class="hint">일부 공개 또는 비공개 재생목록은 인스턴스에서 가져오지 못할 수 있습니다.</p>
+          <label for="playlist">유튜브 재생목록 또는 채널 URL·ID</label>
+          <input id="playlist" type="text" placeholder="재생목록 URL 또는 https://www.youtube.com/channel/UC..." autocomplete="url">
+          <p class="hint">채널은 /channel/UC... 주소 또는 UC로 시작하는 채널 ID를 입력하세요. 동영상, 쇼츠, 라이브 목록을 확인합니다. 비공개 영상이나 서버에서 제공하지 않는 영상은 가져올 수 없습니다.</p>
         </div>
         <div>
           <label for="language">자막 언어</label>
@@ -119,9 +119,9 @@
         <button id="start" class="primary" type="button">대본 추출 시작</button>
         <button id="cancel" class="secondary hidden" type="button">취소</button>
       </div>
-      <p id="status" class="status" role="status" aria-live="polite">재생목록 URL을 입력해 주세요.</p>
+      <p id="status" class="status" role="status" aria-live="polite">재생목록 또는 채널 URL을 입력해 주세요.</p>
       <div class="progress-track" aria-hidden="true"><div id="progress" class="progress-bar"></div></div>
-      <div class="notice"><strong>연결 안내</strong> · 재생목록 ID와 영상 ID는 입력한 Invidious 서버로 전송되어 영상 목록과 자막을 가져옵니다. 이 페이지는 API 키를 요구하거나 결과를 별도로 저장하지 않습니다. 요청 제한은 자동 재시도하며, 추출하지 못한 영상은 결과에서 사유를 확인할 수 있습니다.</div>
+      <div class="notice"><strong>연결 안내</strong> · 재생목록 또는 채널 ID와 영상 ID는 입력한 Invidious 서버로 전송되어 영상 목록과 자막을 가져옵니다. 이 페이지는 API 키를 요구하거나 결과를 별도로 저장하지 않습니다. 요청 제한은 자동 재시도하며, 추출하지 못한 영상은 결과에서 사유를 확인할 수 있습니다.</div>
     </section>
 
     <section id="outputPanel" class="panel hidden" aria-label="추출 결과">
@@ -170,23 +170,24 @@
       statusText.className = `status ${kind}`.trim();
     }
 
-    function playlistIdFromInput(value) {
+    function sourceFromInput(value) {
       const trimmed = value.trim();
-      if (!trimmed) throw new Error("재생목록 URL 또는 ID를 입력해 주세요.");
-      if (/^[A-Za-z0-9_-]{10,}$/.test(trimmed)) return trimmed;
+      if (!trimmed) throw new Error("재생목록 또는 채널 URL·ID를 입력해 주세요.");
+      if (/^UC[A-Za-z0-9_-]{22}$/.test(trimmed)) return { type: "channel", id: trimmed };
+      if (/^[A-Za-z0-9_-]{10,}$/.test(trimmed)) return { type: "playlist", id: trimmed };
 
       let url;
       try {
         url = new URL(trimmed);
       } catch {
-        throw new Error("올바른 유튜브 재생목록 URL 또는 ID를 입력해 주세요.");
+        throw new Error("올바른 유튜브 재생목록 또는 채널 URL·ID를 입력해 주세요.");
       }
 
       const id = url.searchParams.get("list");
-      if (!id || !/^[A-Za-z0-9_-]{10,}$/.test(id)) {
-        throw new Error("URL에서 재생목록 ID(list)를 찾을 수 없습니다.");
-      }
-      return id;
+      if (id && /^[A-Za-z0-9_-]{10,}$/.test(id)) return { type: "playlist", id };
+      const channelMatch = url.pathname.match(/^\/channel\/(UC[A-Za-z0-9_-]{22})(?:\/|$)/);
+      if (channelMatch) return { type: "channel", id: channelMatch[1] };
+      throw new Error("재생목록의 list 또는 /channel/UC... 형태의 채널 주소를 입력해 주세요.");
     }
 
     function instanceBase(value) {
@@ -263,23 +264,53 @@
       return response.json();
     }
 
-    async function getPlaylistVideos(base, playlistId, signal) {
+    async function getSourceVideos(base, source, signal) {
       const candidates = [...new Set([base, ...fallbackInstances])];
       let lastError;
       for (const candidate of candidates) {
         const videos = [];
         try {
-          for (let page = 1; page <= 100; page += 1) {
-            const url = new URL(`${candidate}/api/v1/playlists/${encodeURIComponent(playlistId)}`);
-            url.searchParams.set("page", String(page));
-            const data = await getJson(url, signal);
-            if (!Array.isArray(data.videos)) {
-              throw new Error("재생목록 응답 형식이 예상과 다릅니다.");
+          if (source.type === "channel") {
+            const ids = new Set();
+            for (const tab of ["videos", "shorts", "streams"]) {
+              const continuations = new Set();
+              let continuation = "";
+              do {
+                const url = new URL(`${candidate}/api/v1/channels/${encodeURIComponent(source.id)}/${tab}`);
+                if (continuation) url.searchParams.set("continuation", continuation);
+                const data = await getJson(url, signal);
+                if (!Array.isArray(data.videos)) {
+                  throw new Error("채널 응답 형식이 예상과 다릅니다.");
+                }
+                for (const video of data.videos) {
+                  if (video && video.videoId && !ids.has(video.videoId)) {
+                    ids.add(video.videoId);
+                    videos.push(video);
+                  }
+                }
+                if (videos.length > 10000) throw new Error("채널이 너무 큽니다. 최대 10,000개 영상까지 처리할 수 있습니다.");
+                continuation = data.continuation || "";
+                if (continuation && (typeof continuation !== "string" || continuations.has(continuation))) {
+                  throw new Error("채널 목록의 다음 페이지를 확인할 수 없습니다.");
+                }
+                if (continuations.size >= 1000) throw new Error("채널 목록 페이지가 너무 많습니다.");
+                if (continuation) continuations.add(continuation);
+              } while (continuation);
             }
-            videos.push(...data.videos.filter(video => video && video.videoId));
-            if (data.videos.length < 100) return { base: candidate, videos };
+            return { base: candidate, videos };
+          } else {
+            for (let page = 1; page <= 100; page += 1) {
+              const url = new URL(`${candidate}/api/v1/playlists/${encodeURIComponent(source.id)}`);
+              url.searchParams.set("page", String(page));
+              const data = await getJson(url, signal);
+              if (!Array.isArray(data.videos)) {
+                throw new Error("재생목록 응답 형식이 예상과 다릅니다.");
+              }
+              videos.push(...data.videos.filter(video => video && video.videoId));
+              if (data.videos.length < 100) return { base: candidate, videos };
+            }
+            throw new Error("재생목록이 너무 큽니다. 최대 10,000개 영상까지 처리할 수 있습니다.");
           }
-          throw new Error("재생목록이 너무 큽니다. 최대 10,000개 영상까지 처리할 수 있습니다.");
         } catch (error) {
           if (signal.aborted) throw error;
           if (error.status !== 403 && error.status !== 404 && error.status !== 429 && !(error.status >= 500) && !(error instanceof TypeError)) {
@@ -344,10 +375,10 @@
     }
 
     async function extract() {
-      let playlistId;
+      let source;
       let base;
       try {
-        playlistId = playlistIdFromInput(playlistInput.value);
+        source = sourceFromInput(playlistInput.value);
         base = instanceBase(instanceInput.value);
       } catch (error) {
         setStatus(error.message, "error");
@@ -368,16 +399,16 @@
       cancelButton.classList.remove("hidden");
 
       try {
-        setStatus("재생목록의 영상을 불러오는 중…");
+        setStatus(`${source.type === "channel" ? "채널" : "재생목록"}의 영상을 불러오는 중…`);
         const preferredBase = base;
-        const playlist = await getPlaylistVideos(base, playlistId, signal);
-        base = playlist.base;
-        const videos = playlist.videos;
+        const result = await getSourceVideos(base, source, signal);
+        base = result.base;
+        const videos = result.videos;
         if (base !== preferredBase) {
           instanceInput.value = base;
           setStatus(`기존 서버가 요청을 거부해 대체 서버로 전환했습니다: ${base}`);
         }
-        if (videos.length === 0) throw new Error("재생목록에서 영상을 찾지 못했습니다.");
+        if (videos.length === 0) throw new Error(`${source.type === "channel" ? "채널" : "재생목록"}에서 영상을 찾지 못했습니다.`);
 
         for (let index = 0; index < videos.length; index += 1) {
           if (signal.aborted) break;
