@@ -98,7 +98,7 @@
         <div>
           <label for="playlist">유튜브 재생목록 또는 채널 URL·ID</label>
           <input id="playlist" type="text" placeholder="재생목록 URL 또는 https://www.youtube.com/channel/UC..." autocomplete="url">
-          <p class="hint">채널은 /channel/UC... 주소 또는 UC로 시작하는 채널 ID를 입력하세요. 동영상, 쇼츠, 라이브 목록을 확인합니다. 비공개 영상이나 서버에서 제공하지 않는 영상은 가져올 수 없습니다.</p>
+          <p class="hint">채널은 @핸들 주소, /channel/UC... 주소 또는 UC로 시작하는 채널 ID를 입력하세요. 동영상, 쇼츠, 라이브 목록을 확인합니다. 비공개 영상이나 서버에서 제공하지 않는 영상은 가져올 수 없습니다.</p>
         </div>
         <div>
           <label for="language">자막 언어</label>
@@ -121,7 +121,7 @@
       </div>
       <p id="status" class="status" role="status" aria-live="polite">재생목록 또는 채널 URL을 입력해 주세요.</p>
       <div class="progress-track" aria-hidden="true"><div id="progress" class="progress-bar"></div></div>
-      <div class="notice"><strong>연결 안내</strong> · 재생목록 또는 채널 ID와 영상 ID는 입력한 Invidious 서버로 전송되어 영상 목록과 자막을 가져옵니다. 이 페이지는 API 키를 요구하거나 결과를 별도로 저장하지 않습니다. 요청 제한은 자동 재시도하며, 추출하지 못한 영상은 결과에서 사유를 확인할 수 있습니다.</div>
+      <div class="notice"><strong>연결 안내</strong> · 재생목록 또는 채널 ID, 채널 핸들 주소와 영상 ID는 입력한 Invidious 서버로 전송되어 영상 목록과 자막을 가져옵니다. 이 페이지는 API 키를 요구하거나 결과를 별도로 저장하지 않습니다. 요청 제한은 자동 재시도하며, 추출하지 못한 영상은 결과에서 사유를 확인할 수 있습니다.</div>
     </section>
 
     <section id="outputPanel" class="panel hidden" aria-label="추출 결과">
@@ -187,7 +187,12 @@
       if (id && /^[A-Za-z0-9_-]{10,}$/.test(id)) return { type: "playlist", id };
       const channelMatch = url.pathname.match(/^\/channel\/(UC[A-Za-z0-9_-]{22})(?:\/|$)/);
       if (channelMatch) return { type: "channel", id: channelMatch[1] };
-      throw new Error("재생목록의 list 또는 /channel/UC... 형태의 채널 주소를 입력해 주세요.");
+      if ((url.hostname === "youtube.com" || url.hostname.endsWith(".youtube.com"))
+          && /^\/@[^/]+(?:\/(?:videos|shorts|streams|live))?\/?$/i.test(url.pathname)
+          && (url.protocol === "https:" || url.protocol === "http:")) {
+        return { type: "channel-handle", url: `https://www.youtube.com${url.pathname}` };
+      }
+      throw new Error("재생목록 주소, /channel/UC... 또는 @핸들 형태의 채널 주소를 입력해 주세요.");
     }
 
     function instanceBase(value) {
@@ -270,13 +275,23 @@
       for (const candidate of candidates) {
         const videos = [];
         try {
-          if (source.type === "channel") {
+          if (source.type === "channel" || source.type === "channel-handle") {
+            let channelId = source.id;
+            if (source.type === "channel-handle") {
+              const resolveUrl = new URL(`${candidate}/api/v1/resolveurl`);
+              resolveUrl.searchParams.set("url", source.url);
+              const resolved = await getJson(resolveUrl, signal);
+              channelId = resolved.ucid || resolved.browseId;
+              if (!/^UC[A-Za-z0-9_-]{22}$/.test(channelId || "")) {
+                throw new Error("채널 핸들에서 채널 ID를 확인하지 못했습니다.");
+              }
+            }
             const ids = new Set();
             for (const tab of ["videos", "shorts", "streams"]) {
               const continuations = new Set();
               let continuation = "";
               do {
-                const url = new URL(`${candidate}/api/v1/channels/${encodeURIComponent(source.id)}/${tab}`);
+                const url = new URL(`${candidate}/api/v1/channels/${encodeURIComponent(channelId)}/${tab}`);
                 if (continuation) url.searchParams.set("continuation", continuation);
                 const data = await getJson(url, signal);
                 if (!Array.isArray(data.videos)) {
@@ -399,7 +414,7 @@
       cancelButton.classList.remove("hidden");
 
       try {
-        setStatus(`${source.type === "channel" ? "채널" : "재생목록"}의 영상을 불러오는 중…`);
+        setStatus(`${source.type === "playlist" ? "재생목록" : "채널"}의 영상을 불러오는 중…`);
         const preferredBase = base;
         const result = await getSourceVideos(base, source, signal);
         base = result.base;
@@ -408,7 +423,7 @@
           instanceInput.value = base;
           setStatus(`기존 서버가 요청을 거부해 대체 서버로 전환했습니다: ${base}`);
         }
-        if (videos.length === 0) throw new Error(`${source.type === "channel" ? "채널" : "재생목록"}에서 영상을 찾지 못했습니다.`);
+        if (videos.length === 0) throw new Error(`${source.type === "playlist" ? "재생목록" : "채널"}에서 영상을 찾지 못했습니다.`);
 
         for (let index = 0; index < videos.length; index += 1) {
           if (signal.aborted) break;
